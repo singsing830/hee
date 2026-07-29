@@ -1,12 +1,16 @@
-const CACHE_NAME = "workbuddy-h-v3";
+const CACHE_NAME = "life-v15";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css",
-  "./app.js",
+  "./styles.css?v=15",
+  "./app.js?v=15",
   "./config.js",
   "./manifest.webmanifest",
-  "./icons/workbuddy-icon.svg"
+  "./icons/life-icon.svg",
+  "./icons/apple-touch-icon.png",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./assets/life-plants-v2.png"
 ];
 
 self.addEventListener("install", (event) => {
@@ -26,6 +30,17 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   // 只缓存本站静态资源；Supabase 请求需始终走网络，避免旧数据被缓存覆盖。
   if (url.origin !== self.location.origin) return;
+  // 页面导航联网时优先获取最新版；断网时再回退到已缓存首页。
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request).then((response) => {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", copy));
+        return response;
+      }).catch(() => caches.match("./index.html"))
+    );
+    return;
+  }
   event.respondWith(
     caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
       const copy = response.clone();

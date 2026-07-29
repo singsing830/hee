@@ -3,24 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#FFFFFF" />
-    <meta name="description" content="WorkBuddy H，专注于每日计划、打卡与复盘的个人工作台。" />
+    <meta name="theme-color" content="#5F8F72" />
+    <meta name="description" content="Life，专注于每日计划、打卡、复盘与摘录的个人工作台。" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="WorkBuddy H" />
+    <meta name="apple-mobile-web-app-title" content="Life" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="apple-touch-icon" href="./icons/workbuddy-icon.svg" />
-    <link rel="icon" href="./icons/workbuddy-icon.svg" type="image/svg+xml" />
-    <title>WorkBuddy H</title>
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <link rel="icon" href="./icons/life-icon.svg" type="image/svg+xml" />
+    <title>Life</title>
+    <link rel="stylesheet" href="./styles.css?v=15" />
   </head>
   <body>
     <div class="app-shell">
       <aside class="sidebar" id="sidebar" aria-label="主导航">
         <div class="brand">
-          <span class="brand-mark">H</span>
-          <span>WorkBuddy</span>
+          <span class="brand-mark">L</span>
+          <span>Life</span>
+          <button class="icon-button close-button sidebar-close-button" id="sidebar-close-button" type="button" aria-label="收起侧边栏"></button>
         </div>
+        <button class="global-search-trigger" id="global-search-trigger" type="button" aria-label="全局搜索">
+          <span class="search-symbol" aria-hidden="true"></span>
+          <span>全局搜索</span>
+          <kbd>Ctrl K</kbd>
+        </button>
         <nav class="nav-list" id="nav-list"></nav>
         <button class="sync-status" id="sync-status" type="button" aria-label="打开云端同步设置">
           <span class="sync-dot" aria-hidden="true"></span>
@@ -32,14 +38,15 @@
       </aside>
       <div class="overlay" id="overlay" aria-hidden="true"></div>
       <main class="main-content">
+        <button class="icon-button menu-button sidebar-open-button" id="sidebar-open-button" type="button" aria-label="展开侧边栏"></button>
         <header class="mobile-header">
-          <button class="icon-button menu-button" id="menu-button" type="button" aria-label="打开菜单"></button>
-          <span class="mobile-brand">WorkBuddy H</span>
-          <span class="header-spacer" aria-hidden="true"></span>
+          <button class="icon-button menu-button" id="menu-button" type="button" aria-label="打开菜单" aria-expanded="false"></button>
+          <span class="mobile-brand">Life</span>
+          <button class="icon-button search-button" id="mobile-search-button" type="button" aria-label="全局搜索"></button>
         </header>
         <section id="app" class="page" aria-live="polite">
           <div class="loading-state">
-            <strong>WorkBuddy H 正在加载</strong>
+            <strong>Life 正在加载</strong>
             <span>若长时间未显示内容，请刷新页面后重试。</span>
           </div>
         </section>
@@ -67,6 +74,27 @@
       </form>
     </dialog>
 
+    <dialog class="search-dialog" id="search-dialog">
+      <div class="search-dialog-card">
+        <div class="search-input-wrap">
+          <span class="search-symbol" aria-hidden="true"></span>
+          <input id="global-search-input" type="search" autocomplete="off" placeholder="搜索计划、复盘、备忘录、佳句…" aria-label="搜索所有内容" />
+          <button class="icon-button close-button" id="search-close-button" type="button" aria-label="关闭全局搜索"></button>
+        </div>
+        <div class="search-dialog-meta">
+          <span id="global-search-count">输入关键词开始搜索</span>
+          <span>支持 Ctrl / ⌘ + K</span>
+        </div>
+        <div class="global-search-results" id="global-search-results" aria-live="polite">
+          <div class="search-welcome">
+            <span class="search-welcome-icon" aria-hidden="true"></span>
+            <strong>搜索 Life 中的所有记录</strong>
+            <p>计划、打卡、工作复盘、生活复盘、备忘录和佳句都可以快速找到。</p>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
     <template id="empty-state-template">
       <div class="empty-state">
         <div class="empty-icon"></div>
@@ -74,10 +102,10 @@
         <p class="empty-text"></p>
       </div>
     </template>
-    <noscript><p class="script-warning">WorkBuddy H 需要启用浏览器 JavaScript 后才能保存内容。</p></noscript>
+    <noscript><p class="script-warning">Life 需要启用浏览器 JavaScript 后才能保存内容。</p></noscript>
 
     <!-- 使用普通脚本而不是 ES Module，直接双击本地文件时也不会被 file:// 模块 CORS 策略拦截。 -->
     <script src="./config.js"></script>
-    <script defer src="./app.js"></script>
+    <script defer src="./app.js?v=15"></script>
   </body>
 </html>

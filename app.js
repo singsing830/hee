@@ -1,26 +1,45 @@
-const { SUPABASE_ANON_KEY = "", SUPABASE_TABLE = "workbuddy_items", SUPABASE_URL = "" } = window.WORKBUDDY_CONFIG || {};
+const {
+  SUPABASE_ANON_KEY = "",
+  SUPABASE_PUBLISHABLE_KEY = "",
+  SUPABASE_TABLE = "workbuddy_items",
+  SUPABASE_URL = ""
+} = window.LIFE_CONFIG || window.WORKBUDDY_CONFIG || {};
+const SUPABASE_KEY = SUPABASE_PUBLISHABLE_KEY || SUPABASE_ANON_KEY;
 
-/* WorkBuddy H keeps a complete local copy first. Cloud sync is optional and never
+/* Life keeps a complete local copy first. Cloud sync is optional and never
    blocks editing, so the app remains usable in private browsing / poor networks. */
 const STORAGE_KEY = "workbuddy-h-state-v1";
 const MODULES = [
+  { id: "dashboard", title: "首页", icon: "home" },
   { id: "plans", title: "每日计划", action: "新增计划", icon: "plan" },
   { id: "habits", title: "每日打卡", icon: "habit" },
   { id: "work", title: "工作复盘", action: "新建复盘", icon: "work" },
   { id: "life", title: "生活复盘", action: "新建复盘", icon: "life" },
-  { id: "memos", title: "备忘录", action: "新建备忘录", icon: "memo" }
+  { id: "memos", title: "备忘录", action: "新建备忘录", icon: "memo" },
+  { id: "quotes", title: "佳句摘录", action: "新建摘录卡片", icon: "quote" }
 ];
+const MODULE_DESCRIPTIONS = {
+  plans: "把重要的事情放在眼前，轻松安排今天",
+  habits: "一日一记，让好习惯自然发生",
+  work: "整理经验，也为明天留出清晰方向",
+  life: "保存日常感受，看见生活的细小变化",
+  memos: "随手收好灵感、提醒与临时想法",
+  quotes: "收藏值得反复阅读的句子"
+};
 
 const iconPaths = {
+  home: '<path d="m4 11 8-7 8 7v9h-6v-6h-4v6H4z"/>',
   plan: '<path d="M9 5h10v15H5V5h4Zm0-2v4m6-4v4M8 11h8m-8 4h5"/>',
   habit: '<circle cx="12" cy="12" r="8"/><path d="m8.7 12 2.2 2.2 4.5-4.6"/>',
   work: '<rect x="4" y="7" width="16" height="12" rx="1"/><path d="M9 7V5h6v2m-11 5h16"/>',
   life: '<path d="M12 20s-7-4.2-7-10.1A3.8 3.8 0 0 1 12 7.7a3.8 3.8 0 0 1 7 2.2C19 15.8 12 20 12 20Z"/>',
-  memo: '<path d="M6 4h9l3 3v13H6z"/><path d="M15 4v4h4M9 12h6m-6 4h5"/>'
+  memo: '<path d="M6 4h9l3 3v13H6z"/><path d="M15 4v4h4M9 12h6m-6 4h5"/>',
+  quote: '<path d="M7 8h4v5H8v3h3m2-8h4v5h-3v3h3"/>'
 };
 
 const app = document.querySelector("#app");
 const nav = document.querySelector("#nav-list");
+const appShell = document.querySelector(".app-shell");
 const sidebar = document.querySelector("#sidebar");
 const overlay = document.querySelector("#overlay");
 const syncDialog = document.querySelector("#sync-dialog");
@@ -29,6 +48,10 @@ const syncTitle = document.querySelector("#sync-title");
 const syncDetail = document.querySelector("#sync-detail");
 const syncStatusButton = document.querySelector("#sync-status");
 const syncMessage = document.querySelector("#sync-dialog-message");
+const searchDialog = document.querySelector("#search-dialog");
+const searchInput = document.querySelector("#global-search-input");
+const searchResults = document.querySelector("#global-search-results");
+const searchCount = document.querySelector("#global-search-count");
 
 let cloud = null;
 let cloudUser = null;
@@ -36,6 +59,8 @@ let syncInFlight = false;
 let draggedPlanId = null;
 let focusTarget = null;
 let checklistEditing = false;
+let quoteSearch = "";
+let quoteTagFilter = "";
 
 const DEFAULT_DAILY_CHECKLIST = [
   "6:30起床", "23:00睡觉", "每日一物", "每日一处", "晨间洒扫", "美丽大业", "管理手机", "午睡小于30分",
@@ -65,13 +90,18 @@ function escapeAttr(value = "") { return escapeHtml(value); }
 function stamp(value) { return value ? new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value)) : "刚刚"; }
 
 function blankState() {
-  return { version: 1, active: "plans", deviceId: id(), items: [], queuedIds: [] };
+  return { version: 1, dashboardVersion: 1, active: "dashboard", deviceId: id(), items: [], queuedIds: [] };
 }
 function loadState() {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (stored?.version === 1 && Array.isArray(stored.items)) {
-      return { ...blankState(), ...stored, deviceId: stored.deviceId || id(), queuedIds: stored.queuedIds || [] };
+      const migrated = { ...blankState(), ...stored, deviceId: stored.deviceId || id(), queuedIds: stored.queuedIds || [] };
+      if (!stored.dashboardVersion) {
+        migrated.dashboardVersion = 1;
+        migrated.active = "dashboard";
+      }
+      return migrated;
     }
   } catch (_) { /* Storage can be unavailable in restricted browser modes. */ }
   return blankState();
@@ -110,18 +140,104 @@ function removeItem(itemId) {
 }
 
 function svgIcon(icon) { return `<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">${iconPaths[icon]}</svg>`; }
+function moduleById(moduleId) { return MODULES.find((module) => module.id === moduleId); }
 function renderNav() {
   nav.innerHTML = MODULES.map((module) => `
-    <button class="nav-item ${state.active === module.id ? "active" : ""}" type="button" data-module="${module.id}">
+    <button class="nav-item module-${module.id} ${state.active === module.id ? "active" : ""}" type="button" data-module="${module.id}">
       ${svgIcon(module.icon)}<span>${module.title}</span>
     </button>`).join("");
 }
+function moduleHeading(module) {
+  const description = MODULE_DESCRIPTIONS[module.id] || "";
+  return `<div class="module-heading"><span class="module-heading-icon">${svgIcon(module.icon)}</span><div><h1>${module.title}</h1>${description ? `<p>${description}</p>` : ""}</div></div>`;
+}
 function pageHeader(module) {
   const action = module.action ? `<button class="primary-button" type="button" data-action="create" data-kind="${module.id}">${module.action}</button>` : "";
-  return `<div class="page-header"><div><h1>${module.title}</h1>${module.id === "plans" ? '<p class="page-subtitle">把今天的重要事项逐一完成</p>' : ""}</div>${action}</div>`;
+  return `<div class="page-header module-page-header module-${module.id}">${moduleHeading(module)}${action}</div>`;
 }
 function empty(title, text) {
   return `<div class="empty-state"><div class="empty-icon"></div><p class="empty-title">${title}</p><p class="empty-text">${text}</p></div>`;
+}
+
+function dashboardGreeting() {
+  const hour = new Date().getHours();
+  if (hour < 6) return "夜深了";
+  if (hour < 11) return "早上好";
+  if (hour < 14) return "中午好";
+  if (hour < 18) return "下午好";
+  return "晚上好";
+}
+function dashboardDate() {
+  const today = new Date();
+  const date = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(today)
+    .replace(/\//g, ".");
+  const weekday = new Intl.DateTimeFormat("zh-CN", { weekday: "short" }).format(today);
+  return { date, weekday };
+}
+function dashboardTime() {
+  return new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+}
+function renderDashboard() {
+  ensureDailyChecklist();
+  const plans = visible("plan").sort((a, b) => a.order - b.order);
+  const openPlans = plans.filter((plan) => !plan.completed);
+  const checkItems = checklistItems();
+  const checkedToday = checkItems.filter((item) => checkedOn(item, localDate())).length;
+  const quotes = visible("quote").sort((a, b) => (b.createdAt || b.updatedAt).localeCompare(a.createdAt || a.updatedAt));
+  const featuredQuote = quotes.find((item) => item.quote?.trim());
+  const quickModules = ["plans", "habits", "work", "life", "memos", "quotes"];
+  const quickLinks = quickModules.map((moduleId) => {
+    const module = moduleById(moduleId);
+    return `<button class="dashboard-quick-link module-${module.id}" type="button" data-action="open-module" data-module="${module.id}">${svgIcon(module.icon)}<span>${module.title}</span><small>打开</small></button>`;
+  }).join("");
+  const quoteText = featuredQuote?.quote || "把每一个普通的今天，过成扎实而明亮的一天。";
+  const calendar = dashboardDate();
+  return `
+    <div class="dashboard-topbar">
+      <p class="dashboard-kicker">LIFE</p>
+      <div class="dashboard-title-row">
+        <h1>我的工作台</h1>
+        <div class="dashboard-date-card" aria-label="${calendar.date} ${calendar.weekday} ${dashboardTime()}">
+          <strong data-dashboard-time>${dashboardTime()}</strong>
+          <div class="dashboard-date-meta">
+            <span>${calendar.date}</span>
+            <small>${calendar.weekday}</small>
+          </div>
+        </div>
+      </div>
+      <p>在一处安放计划，也安放生活。</p>
+    </div>
+    <section class="dashboard-hero">
+      <div class="dashboard-hero-copy">
+        <p>${dashboardGreeting()}</p>
+        <h2>今天也稳稳向前。</h2>
+        <span>不必匆忙，把重要的事一件一件做好。</span>
+        <button class="dashboard-hero-button" type="button" data-action="open-module" data-module="plans">开始今日计划</button>
+      </div>
+      <div class="dashboard-plant" aria-hidden="true"></div>
+    </section>
+    <div class="dashboard-stats">
+      <button type="button" data-action="open-module" data-module="plans">
+        <span>待办剩余</span><strong>${openPlans.length}</strong><small>共 ${plans.length} 项计划</small>
+      </button>
+      <button type="button" data-action="open-module" data-module="habits">
+        <span>今日打卡</span><strong>${checkedToday}<i> / ${checkItems.length}</i></strong><small>保持自己的节奏</small>
+      </button>
+    </div>
+    <div class="dashboard-content-grid">
+      <section class="dashboard-panel dashboard-quote-panel">
+        <div class="dashboard-panel-heading">
+          <div><span>每日一句</span><h3>给今天一点温柔的力量</h3></div>
+          <button class="text-button" type="button" data-action="open-module" data-module="quotes">查看摘录</button>
+        </div>
+        <blockquote>“${escapeHtml(quoteText)}”</blockquote>
+      </section>
+    </div>
+    <section class="dashboard-shortcuts">
+      <div class="dashboard-section-title"><span>快速开始</span><small>常用模块，一步到达</small></div>
+      <div class="dashboard-quick-grid">${quickLinks}</div>
+    </section>`;
 }
 
 function renderPlans() {
@@ -134,7 +250,7 @@ function renderPlans() {
       <button class="delete-button" type="button" data-action="delete" data-id="${plan.id}" aria-label="删除计划"></button>
     </article>`).join("")}</div>` : empty("还没有计划", "点击右上角新增计划，开始安排今天。");
   const done = plans.filter((plan) => plan.completed).length;
-  return `${pageHeader(MODULES[0])}${cards}<div class="stats-bar"><span>总任务数 <strong>${plans.length}</strong></span><span>已完成 <strong>${done}</strong></span></div>`;
+  return `${pageHeader(moduleById("plans"))}${cards}<div class="stats-bar"><span>总任务数 <strong>${plans.length}</strong></span><span>已完成 <strong>${done}</strong></span></div>`;
 }
 
 function validDate(value) { return /^\d{4}-\d{2}-\d{2}$/.test(value || ""); }
@@ -205,7 +321,7 @@ function renderHabits() {
     return `<article class="checklist-row ${checklistEditing ? "editing" : ""}"><button class="check-circle ${completedClass}" type="button" data-action="toggle-checklist" data-id="${item.id}" aria-pressed="${checkedOn(item, date)}" aria-label="${checkedOn(item, date) ? "取消" : "完成"}：${escapeAttr(item.name)}">${checkedOn(item, date) ? "✓" : ""}</button>${body}</article>`;
   }).join("");
   const editControls = checklistEditing ? '<button class="secondary-button checklist-add" type="button" data-action="add-checklist-item">+ 新增打卡条目</button><p class="checklist-edit-note">名称、增加和删除都会自动保存；退出编辑后仅保留每日勾选操作。</p>' : "";
-  return `<div class="checkin-header"><div><h1>每日打卡</h1>${historyNote}</div><div class="checkin-header-actions"><div class="date-toolbar"><button class="date-nav-button" type="button" data-action="shift-checklist-date" data-offset="-1" aria-label="前一天">‹</button><input class="check-date-input" type="date" data-action="pick-checklist-date" value="${date}" aria-label="选择打卡日期"><button class="date-nav-button" type="button" data-action="shift-checklist-date" data-offset="1" aria-label="后一天">›</button><button class="text-button today-button" type="button" data-action="today-checklist">回到今日</button></div><button class="secondary-button" type="button" data-action="edit-checklist">${checklistEditing ? "完成编辑" : "编辑清单"}</button></div></div><p class="date-readable">${formatCheckDate(date)}</p><div class="checklist-summary"><span>${date === localDate() ? "今日清单" : "历史清单"}</span><span>已完成 ${completed} / ${items.length}</span></div><section class="checklist-list" aria-label="${formatCheckDate(date)} 打卡清单">${rows}</section>${editControls}`;
+  return `<div class="checkin-header module-page-header module-habits"><div>${moduleHeading(moduleById("habits"))}${historyNote}</div><div class="checkin-header-actions"><div class="date-toolbar"><button class="date-nav-button" type="button" data-action="shift-checklist-date" data-offset="-1" aria-label="前一天">‹</button><input class="check-date-input" type="date" data-action="pick-checklist-date" value="${date}" aria-label="选择打卡日期"><button class="date-nav-button" type="button" data-action="shift-checklist-date" data-offset="1" aria-label="后一天">›</button><button class="text-button today-button" type="button" data-action="today-checklist">回到今日</button></div><button class="secondary-button" type="button" data-action="edit-checklist">${checklistEditing ? "完成编辑" : "编辑清单"}</button></div></div><p class="date-readable">${formatCheckDate(date)}</p><div class="checklist-summary"><span>${date === localDate() ? "今日清单" : "历史清单"}</span><span>已完成 ${completed} / ${items.length}</span></div><section class="checklist-list" aria-label="${formatCheckDate(date)} 打卡清单">${rows}</section>${editControls}`;
 }
 
 const reviewFields = {
@@ -242,12 +358,140 @@ function renderReviews(kind) {
 function renderMemos() {
   const memos = visible("memo").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const content = memos.length ? `<div class="memo-grid">${memos.map((memo) => `<article class="card memo-card"><div class="memo-card-top"><input class="memo-title" data-bind="title" data-id="${memo.id}" value="${escapeAttr(memo.title)}" placeholder="备忘录标题" aria-label="备忘录标题"><button class="delete-button" type="button" data-action="delete" data-id="${memo.id}" aria-label="删除备忘录"></button></div><textarea class="memo-body" data-bind="body" data-id="${memo.id}" placeholder="记录此刻的想法…" aria-label="备忘录正文">${escapeHtml(memo.body)}</textarea><small class="memo-time">更新于 ${stamp(memo.updatedAt)}</small></article>`).join("")}</div>` : empty("还没有备忘录", "收集灵感、待办和随手记录。");
-  return `${pageHeader(MODULES[4])}${content}`;
+  return `${pageHeader(moduleById("memos"))}${content}`;
+}
+
+function normalizeSearch(value = "") { return String(value).trim().toLocaleLowerCase(); }
+function compactSearchText(values) {
+  return values.flat().filter((value) => value !== undefined && value !== null && String(value).trim()).join(" · ").replace(/\s+/g, " ").trim();
+}
+function globalSearchEntries() {
+  return state.items.filter((item) => !item.deleted).map((item) => {
+    let moduleId = "";
+    let title = "";
+    let details = "";
+    if (item.kind === "plan") {
+      moduleId = "plans";
+      title = item.text || "未命名计划";
+      details = compactSearchText([item.completed ? "已完成" : "待完成", item.due ? stamp(item.due) : ""]);
+    } else if (["checklist", "habit"].includes(item.kind)) {
+      moduleId = "habits";
+      title = item.name || "未命名打卡条目";
+      details = `${(item.checkins || []).length} 条打卡记录`;
+    } else if (item.kind === "work") {
+      moduleId = "work";
+      title = `${item.date || "未填写日期"} · 工作复盘`;
+      details = compactSearchText([item.completedWork, item.problems, item.improvements, item.tomorrowPlan]);
+    } else if (item.kind === "life") {
+      moduleId = "life";
+      title = `${item.date || "未填写日期"} · 生活复盘`;
+      details = compactSearchText([item.happyThings, item.spending, item.routine, item.reflection]);
+    } else if (item.kind === "memo") {
+      moduleId = "memos";
+      title = item.title || "无标题备忘录";
+      details = compactSearchText([item.body]);
+    } else if (item.kind === "quote") {
+      moduleId = "quotes";
+      title = item.quote || "未填写摘录";
+      details = compactSearchText([item.source, quoteTags(item), item.reflection, item.date]);
+    }
+    if (!moduleId) return null;
+    const module = moduleById(moduleId);
+    return { id: item.id, moduleId, moduleTitle: module.title, icon: module.icon, title, details };
+  }).filter(Boolean);
+}
+function renderGlobalSearch(query = "") {
+  const normalized = normalizeSearch(query);
+  if (!normalized) {
+    searchCount.textContent = "输入关键词开始搜索";
+    searchResults.innerHTML = '<div class="search-welcome"><span class="search-welcome-icon" aria-hidden="true"></span><strong>搜索 Life 中的所有记录</strong><p>计划、打卡、工作复盘、生活复盘、备忘录和佳句都可以快速找到。</p></div>';
+    return;
+  }
+  const terms = normalized.split(/\s+/).filter(Boolean);
+  const matches = globalSearchEntries().filter((entry) => {
+    const searchable = normalizeSearch(`${entry.moduleTitle} ${entry.title} ${entry.details}`);
+    return terms.every((term) => searchable.includes(term));
+  }).slice(0, 50);
+  searchCount.textContent = matches.length ? `找到 ${matches.length} 条相关记录` : "没有找到相关记录";
+  searchResults.innerHTML = matches.length ? matches.map((entry) => `
+    <button class="global-search-result module-${entry.moduleId}" type="button" data-search-module="${entry.moduleId}" data-search-id="${entry.id}">
+      <span class="search-result-icon">${svgIcon(entry.icon)}</span>
+      <span class="search-result-copy"><strong>${escapeHtml(entry.title)}</strong><small>${escapeHtml((entry.details || "点击打开对应模块").slice(0, 110))}</small></span>
+      <em>${entry.moduleTitle}</em>
+    </button>`).join("") : '<div class="search-empty"><strong>没有匹配内容</strong><p>换一个关键词，或尝试搜索日期、标签和正文。</p></div>';
+}
+function showGlobalSearch() {
+  if (syncDialog.open) syncDialog.close();
+  searchInput.value = "";
+  renderGlobalSearch();
+  if (!searchDialog.open) searchDialog.showModal();
+  requestAnimationFrame(() => searchInput.focus());
+}
+function revealSearchTarget(itemId) {
+  requestAnimationFrame(() => {
+    const field = [...app.querySelectorAll("[data-id]")].find((element) => element.dataset.id === itemId);
+    const target = field?.closest(".card, .checklist-row") || field;
+    if (!target) return;
+    target.classList.add("search-target");
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => target.classList.remove("search-target"), 1800);
+  });
+}
+function quoteTags(item) { return Array.isArray(item.tags) ? item.tags.filter(Boolean) : []; }
+function renderQuoteTags(item) {
+  const tags = quoteTags(item);
+  return tags.length ? `<div class="quote-tag-list">${tags.map((tag) => `<button class="quote-tag" type="button" data-action="filter-quote-tag" data-tag="${escapeAttr(tag)}">${escapeHtml(tag)}</button>`).join("")}</div>` : '<p class="quote-tag-empty">用逗号分隔多个标签</p>';
+}
+function quoteMatches(item) {
+  const searchable = [item.quote, item.source, ...quoteTags(item), item.reflection].join(" ").toLocaleLowerCase();
+  return (!quoteSearch || searchable.includes(normalizeSearch(quoteSearch))) && (!quoteTagFilter || quoteTags(item).includes(quoteTagFilter));
+}
+function renderQuotes() {
+  const quotes = visible("quote").sort((a, b) => (b.createdAt || b.updatedAt).localeCompare(a.createdAt || a.updatedAt));
+  const allTags = [...new Set(quotes.flatMap(quoteTags))].sort((a, b) => a.localeCompare(b, "zh-CN"));
+  const filtered = quotes.filter(quoteMatches);
+  const filters = `<div class="quote-filter-bar"><button class="quote-filter ${quoteTagFilter ? "" : "active"}" type="button" data-action="clear-quote-tag">全部标签</button>${allTags.map((tag) => `<button class="quote-filter ${quoteTagFilter === tag ? "active" : ""}" type="button" data-action="filter-quote-tag" data-tag="${escapeAttr(tag)}">${escapeHtml(tag)}</button>`).join("")}</div>`;
+  const cards = filtered.length ? `<div class="quote-grid">${filtered.map((item) => `<article class="card quote-card" data-quote-card><div class="quote-card-top"><span class="quote-card-label">摘录</span><div class="quote-card-actions"><button class="text-button copy-button" type="button" data-action="copy-quote" data-id="${item.id}">复制句子</button><button class="delete-button" type="button" data-action="delete" data-id="${item.id}" aria-label="删除摘录"></button></div></div><section class="quote-section quote-core"><label class="review-label">摘录句子</label><textarea class="quote-textarea" data-bind="quote" data-id="${item.id}" placeholder="记录让你停下来的句子…" aria-label="摘录句子">${escapeHtml(item.quote)}</textarea></section><section class="quote-section"><label class="review-label">书籍 / 出处</label><input class="text-input review-single" data-bind="source" data-id="${item.id}" value="${escapeAttr(item.source)}" placeholder="书名、作者、章节" aria-label="书籍或出处"></section><section class="quote-section"><label class="review-label">标签</label><input class="text-input review-single" data-tags="true" data-id="${item.id}" value="${escapeAttr(quoteTags(item).join("，"))}" placeholder="文学，哲学，成长" aria-label="标签，以逗号分隔">${renderQuoteTags(item)}</section><section class="quote-section"><label class="review-label">个人感悟</label><textarea class="quote-reflection" data-bind="reflection" data-id="${item.id}" placeholder="写下这句话带给你的想法…" aria-label="个人感悟">${escapeHtml(item.reflection)}</textarea></section><section class="quote-section quote-date-section"><label class="review-label">创建日期</label><input class="review-date" type="date" data-bind="date" data-id="${item.id}" value="${escapeAttr(item.date)}" aria-label="创建日期"></section></article>`).join("")}</div>` : empty(quoteSearch || quoteTagFilter ? "没有匹配的佳句" : "还没有佳句摘录", quoteSearch || quoteTagFilter ? "换个关键词或清除标签筛选试试。" : "记录一句值得反复阅读的话。");
+  return `${pageHeader(moduleById("quotes"))}<div class="quote-search-row"><input class="text-input quote-search" type="search" data-quote-search="true" value="${escapeAttr(quoteSearch)}" placeholder="搜索句子、书籍或标签" aria-label="搜索佳句摘录"><span class="quote-result-count">${filtered.length} 条</span></div>${filters}${cards}`;
+}
+
+function applyQuoteSearch() {
+  const query = normalizeSearch(quoteSearch);
+  let count = 0;
+  app.querySelectorAll("[data-quote-card]").forEach((card) => {
+    const searchable = [...card.querySelectorAll("input, textarea")].map((field) => field.value).join(" ").toLocaleLowerCase();
+    const matched = !query || searchable.includes(query);
+    card.hidden = !matched;
+    if (matched) count += 1;
+  });
+  const countLabel = app.querySelector(".quote-result-count");
+  if (countLabel) countLabel.textContent = `${count} 条`;
+}
+
+async function copyQuote(itemId, button) {
+  const content = (itemById(itemId)?.quote || "").trim();
+  if (!content) return;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+    await navigator.clipboard.writeText(content);
+  } catch (_) {
+    const temporary = document.createElement("textarea");
+    temporary.value = content;
+    temporary.style.position = "fixed";
+    temporary.style.opacity = "0";
+    document.body.append(temporary);
+    temporary.select();
+    document.execCommand("copy");
+    temporary.remove();
+  }
+  const previous = button.textContent;
+  button.textContent = "已复制";
+  setTimeout(() => { button.textContent = previous; }, 1400);
 }
 
 function render() {
   renderNav();
-  const body = { plans: renderPlans, habits: renderHabits, work: () => renderReviews("work"), life: () => renderReviews("life"), memos: renderMemos }[state.active]();
+  const body = { dashboard: renderDashboard, plans: renderPlans, habits: renderHabits, work: () => renderReviews("work"), life: () => renderReviews("life"), memos: renderMemos, quotes: renderQuotes }[state.active]();
   app.classList.remove("page");
   // Restart the intentionally short page transition without affecting the shell.
   void app.offsetWidth;
@@ -279,6 +523,10 @@ function createFromModule(moduleId) {
     created = createItem("memo", { title: "", body: "" });
     focusTarget = { id: created.id, bind: "title" };
   }
+  if (moduleId === "quotes") {
+    created = createItem("quote", { quote: "", source: "", tags: [], reflection: "", date: localDate(), createdAt: now() });
+    focusTarget = { id: created.id, bind: "quote" };
+  }
   render();
   scheduleSync();
 }
@@ -302,15 +550,24 @@ function reorderPlans(targetId) {
   scheduleSync();
 }
 
+function compactSidebar() {
+  return window.matchMedia("(max-width: 780px)").matches;
+}
 function openSidebar(open) {
-  sidebar.classList.toggle("open", open);
-  overlay.classList.toggle("open", open);
+  if (compactSidebar()) {
+    sidebar.classList.toggle("open", open);
+    overlay.classList.toggle("open", open);
+    overlay.setAttribute("aria-hidden", String(!open));
+    document.querySelector("#menu-button").setAttribute("aria-expanded", String(open));
+    return;
+  }
+  appShell.classList.toggle("sidebar-collapsed", !open);
 }
 function setActive(moduleId) {
   if (!MODULES.some((module) => module.id === moduleId)) return;
   state.active = moduleId;
   persist();
-  openSidebar(false);
+  if (compactSidebar()) openSidebar(false);
   render();
 }
 
@@ -321,6 +578,17 @@ nav.addEventListener("click", (event) => {
 });
 app.addEventListener("input", (event) => {
   const input = event.target;
+  if (input.matches("[data-quote-search]")) {
+    quoteSearch = input.value;
+    applyQuoteSearch();
+    return;
+  }
+  if (input.matches("[data-tags][data-id]")) {
+    const tags = [...new Set(input.value.split(/[，,]/).map((tag) => tag.trim()).filter(Boolean))];
+    updateItem(input.dataset.id, { tags });
+    scheduleSync();
+    return;
+  }
   if (!input.matches("[data-bind][data-id]")) return;
   updateItem(input.dataset.id, { [input.dataset.bind]: input.value });
   if (input.dataset.bind === "text") input.classList.toggle("done", Boolean(itemById(input.dataset.id)?.completed));
@@ -329,8 +597,14 @@ app.addEventListener("input", (event) => {
 });
 app.addEventListener("change", (event) => {
   const input = event.target;
+  if (input.matches("[data-tags][data-id]")) { render(); return; }
   if (input.matches('[data-action="pick-checklist-date"]')) {
     selectChecklistDate(input.value);
+    return;
+  }
+  if (input.matches('[data-bind="date"][data-id]')) {
+    updateItem(input.dataset.id, { date: input.value });
+    scheduleSync();
     return;
   }
   if (input.matches("[data-bind=" + '"due"' + "][data-id]")) {
@@ -358,6 +632,10 @@ app.addEventListener("click", (event) => {
   }
   if (button.dataset.action === "shift-checklist-date") { shiftChecklistDate(Number(button.dataset.offset)); return; }
   if (button.dataset.action === "today-checklist") { selectChecklistDate(localDate()); return; }
+  if (button.dataset.action === "filter-quote-tag") { quoteTagFilter = button.dataset.tag; render(); return; }
+  if (button.dataset.action === "clear-quote-tag") { quoteTagFilter = ""; render(); return; }
+  if (button.dataset.action === "copy-quote") { copyQuote(button.dataset.id, button); return; }
+  if (button.dataset.action === "open-module") { setActive(button.dataset.module); return; }
   if (button.dataset.action === "create") createFromModule(button.dataset.kind);
   if (button.dataset.action === "delete") { removeItem(button.dataset.id); scheduleSync(); }
 });
@@ -381,9 +659,43 @@ app.addEventListener("drop", (event) => {
 });
 
 document.querySelector("#menu-button").addEventListener("click", () => openSidebar(true));
+document.querySelector("#sidebar-close-button").addEventListener("click", () => openSidebar(false));
+document.querySelector("#sidebar-open-button").addEventListener("click", () => openSidebar(true));
 overlay.addEventListener("click", () => openSidebar(false));
+document.querySelector("#global-search-trigger").addEventListener("click", showGlobalSearch);
+document.querySelector("#mobile-search-button").addEventListener("click", showGlobalSearch);
+document.querySelector("#search-close-button").addEventListener("click", () => searchDialog.close());
+searchInput.addEventListener("input", () => renderGlobalSearch(searchInput.value));
+searchResults.addEventListener("click", (event) => {
+  const result = event.target.closest("[data-search-module]");
+  if (!result) return;
+  searchDialog.close();
+  setActive(result.dataset.searchModule);
+  revealSearchTarget(result.dataset.searchId);
+});
+searchDialog.addEventListener("click", (event) => {
+  if (event.target === searchDialog) searchDialog.close();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && (sidebar.classList.contains("open") || !appShell.classList.contains("sidebar-collapsed"))) {
+    openSidebar(false);
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLocaleLowerCase() === "k") {
+    event.preventDefault();
+    showGlobalSearch();
+  }
+});
+window.addEventListener("resize", () => {
+  if (compactSidebar()) {
+    appShell.classList.remove("sidebar-collapsed");
+    return;
+  }
+  sidebar.classList.remove("open");
+  overlay.classList.remove("open");
+  overlay.setAttribute("aria-hidden", "true");
+});
 
-function cloudConfigured() { return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY); }
+function cloudConfigured() { return Boolean(SUPABASE_URL && SUPABASE_KEY); }
 function updateSyncStatus(message) {
   const online = Boolean(cloud && cloudUser && navigator.onLine);
   syncStatusButton.classList.toggle("online", online);
@@ -398,7 +710,7 @@ function showSyncDialog() {
 syncStatusButton.addEventListener("click", showSyncDialog);
 document.querySelector("#sync-email-button").addEventListener("click", async () => {
   if (!cloudConfigured()) {
-    updateSyncStatus("尚未配置 Supabase。请先在 config.js 填写 Project URL 与 anon public key，然后重新部署或刷新页面。");
+    updateSyncStatus("尚未配置 Supabase。请先在 config.js 填写 Project URL 与 publishable key，然后重新部署或刷新页面。");
     return;
   }
   if (!syncEmail.validity.valid) { syncEmail.focus(); syncEmail.reportValidity(); return; }
@@ -435,7 +747,7 @@ async function initializeCloud() {
   if (!cloudConfigured()) { updateSyncStatus(); return; }
   try {
     const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
-    cloud = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    cloud = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
     const { data } = await cloud.auth.getSession();
     cloudUser = data.session?.user || null;
     cloud.auth.onAuthStateChange((_event, session) => {
@@ -447,7 +759,7 @@ async function initializeCloud() {
     if (cloudUser && navigator.onLine) scheduleSync();
   } catch (error) {
     updateSyncStatus("无法连接云端服务，已继续使用本地保存。");
-    console.warn("WorkBuddy cloud setup failed", error);
+    console.warn("Life cloud setup failed", error);
   }
 }
 
@@ -501,7 +813,7 @@ async function synchronize(manual = false) {
     updateSyncStatus(manual ? "同步完成。此账号下的设备将自动合并数据。" : undefined);
   } catch (error) {
     updateSyncStatus(`云端同步暂不可用：${error.message || "请稍后重试"}`);
-    console.warn("WorkBuddy sync failed", error);
+    console.warn("Life sync failed", error);
   } finally {
     syncInFlight = false;
   }
@@ -513,6 +825,10 @@ function scheduleSync() {
 }
 window.addEventListener("online", () => { updateSyncStatus(); scheduleSync(); });
 window.addEventListener("offline", () => updateSyncStatus());
+setInterval(() => {
+  const clock = app.querySelector("[data-dashboard-time]");
+  if (clock) clock.textContent = dashboardTime();
+}, 30000);
 
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(() => {}));
 try {
@@ -520,6 +836,6 @@ try {
   initializeCloud();
 } catch (error) {
   // A visible fallback is preferable to an empty page if an unusual browser extension breaks startup.
-  console.error("WorkBuddy startup failed", error);
+  console.error("Life startup failed", error);
   app.innerHTML = '<div class="loading-state"><strong>页面未能完成加载</strong><span>请刷新页面；若从本地文件打开仍有问题，请使用 README 中的本地预览方式。</span></div>';
 }
