@@ -266,15 +266,11 @@ button { cursor: pointer; }
 .field-label { display: block; margin: 0 0 7px; color: var(--muted); font-size: 12px; }
 .text-input { min-height: 39px; padding: 0 10px; }
 .full-button { width: 100%; margin-top: 12px; }
-.otp-login { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
-.otp-login-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; }
-.otp-login-row .text-input { width: 100%; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
-.otp-login-row .secondary-button { min-height: 39px; white-space: nowrap; }
-.otp-login > p { margin: 7px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
-.magic-link-login { margin-top: 16px; }
-.magic-link-login .text-input { width: 100%; font-size: 12px; }
-.magic-link-login .full-button { margin-top: 9px; }
-.magic-link-login > p { margin: 7px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.password-label { margin-top: 13px; }
+.password-input-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; }
+.password-input-row .text-input { width: 100%; }
+.password-input-row .secondary-button { min-width: 58px; }
+.password-help { margin: 8px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .dialog-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 13px; }
 .backup-tools { display: grid; gap: 11px; margin-top: 17px; padding-top: 15px; border-top: 1px solid var(--line); }
 .backup-tools > div:first-child { display: grid; gap: 3px; }

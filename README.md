@@ -29,29 +29,19 @@ npx serve .
 
 ## Supabase 多设备同步
 
-未设置 Supabase 时，所有输入会即时保存在当前浏览器的 Local Storage；关闭或刷新页面不会丢失。设置后，同一邮箱登录的设备会自动同步。
+未设置 Supabase 时，所有输入会即时保存在当前浏览器的 Local Storage；关闭或刷新页面不会丢失。设置后，同一账号登录的设备会自动同步。Life 只支持后台创建的邮箱密码账号，网页端不开放注册，也不使用 Magic Link、邮箱验证码或登录邮件。
 
 1. 在 [Supabase](https://supabase.com/) 创建项目，保存好数据库密码并等待项目变为可用状态。
 2. 打开 **SQL Editor → New query**，复制并运行 [supabase-setup.sql](./supabase-setup.sql) 的全部内容。这会创建 `workbuddy_items` 表、开启 Row Level Security，并保证登录用户只能访问自己的记录。
-3. 到 **Authentication → Sign In / Providers → Email**，确认 Email 登录已启用。本应用使用邮箱 Magic Link，不需要你在前端保存密码。
-4. 到 **Authentication → URL Configuration**：
-   - **Site URL** 填 GitHub Pages 完整首页地址，例如 `https://octocat.github.io/life-dashboard/`
-   - **Redirect URLs** 再加入同一个完整地址；末尾的 `/` 不要遗漏
-   - 也可额外加入 `https://octocat.github.io/life-dashboard/**`，兼容以后增加的页面路径
-   - 如需本地测试，可额外加入 `http://127.0.0.1:4173/**`
-5. 如果 **Authentication → Email Templates → Magic Link** 无法编辑，可以直接跳过。这通常是因为 2026 年 6 月 3 日之后创建的免费项目正在使用 Supabase 默认邮件服务；默认模板仍可正常发送登录链接。
-6. 如果你使用 Pro 套餐或已经配置自定义 SMTP，可以选择把模板改成验证码模式：
-
-   ```html
-   <h2>登录 Life</h2>
-   <p>你的 6 位验证码是：<strong>{{ .Token }}</strong></p>
-   <p>请回到 Life，在云端同步设置中输入此验证码。</p>
-   ```
-
-7. 打开项目顶部的 **Connect**，或进入 **Project Settings → API Keys**，复制：
+3. 到 **Authentication → Sign In / Providers → Email**，确认 Email Provider 已启用。Life 不调用前端注册接口，因此可以关闭公开注册。
+4. 到 **Authentication → Users → Add user → Create new user**：
+   - 填写用于登录 Life 的邮箱和强密码。
+   - 启用 **Auto Confirm User / Email Confirmed**，确保无需邮件确认即可登录。
+   - 账号只能由项目管理员在 Supabase 后台创建。不要把 Secret key 放进网页来实现创建用户。
+5. 打开项目顶部的 **Connect**，或进入 **Project Settings → API Keys**，复制：
    - Project URL，例如 `https://abcdefgh.supabase.co`
    - Publishable key，格式通常为 `sb_publishable_...`
-8. 编辑 [config.js](./config.js)：
+6. 编辑 [config.js](./config.js)：
 
    ```js
    window.LIFE_CONFIG = {
@@ -61,13 +51,12 @@ npx serve .
    };
    ```
 
-9. 将修改后的 `config.js` 推送 GitHub，等待 Pages 再次发布。打开 Life，点击左下角「离线本地」，输入邮箱并发送登录邮件。
-10. 使用 Supabase 默认模板时，长按邮件里的登录按钮，选择“复制链接”；不要直接打开链接。回到同一个 Life 页面，把链接粘贴到“粘贴邮件登录链接”，点击“使用此链接登录”。
-11. 如果邮件中有验证码，也可直接填写验证码。左下角显示「云端已连接」即配置成功。iPhone、电脑和平板都使用同一邮箱分别登录一次即可同步。
-
-> Safari 与“添加到主屏幕”的 Life 可能使用不同的登录存储空间。请在实际需要使用的那个页面或主屏幕 App 内粘贴登录链接或输入验证码。
+7. 将修改后的 `config.js` 推送 GitHub，等待 Pages 再次发布。打开 Life，点击左下角「离线本地」，输入后台创建的邮箱和密码并登录。
+8. 左下角显示「云端已连接」即配置成功。电脑、Safari、iPhone 主屏幕 App 和平板分别使用同一账号登录一次即可同步。
 
 Publishable key 可以放在公开的静态网页中；真正的数据隔离来自 SQL 中的 Row Level Security。**绝不要**把 Secret key、`service_role` key、数据库密码放进 `config.js` 或 GitHub 仓库。
+
+> 如果旧账号已经保存过云端数据，不要直接删除旧 Auth 用户；本表配置了用户删除级联，删除 Auth 用户会同时删除其云端记录。应先在旧设备导出本地备份，再切换账号并导入。
 
 ### 同步与冲突策略
 

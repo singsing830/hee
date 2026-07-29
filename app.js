@@ -44,8 +44,7 @@ const sidebar = document.querySelector("#sidebar");
 const overlay = document.querySelector("#overlay");
 const syncDialog = document.querySelector("#sync-dialog");
 const syncEmail = document.querySelector("#sync-email");
-const syncOtp = document.querySelector("#sync-otp");
-const syncMagicLink = document.querySelector("#sync-magic-link");
+const syncPassword = document.querySelector("#sync-password");
 const syncTitle = document.querySelector("#sync-title");
 const syncDetail = document.querySelector("#sync-detail");
 const syncStatusButton = document.querySelector("#sync-status");
@@ -840,23 +839,6 @@ window.addEventListener("resize", () => {
 });
 
 function cloudConfigured() { return Boolean(SUPABASE_URL && SUPABASE_KEY); }
-function authRedirectUrl() {
-  // Always return to the deployed app root. Cache-busting query strings are
-  // intentionally excluded so the URL can exactly match Supabase's allow list.
-  return new URL("./", window.location.href).href;
-}
-function authReturnError() {
-  const query = new URLSearchParams(window.location.search);
-  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-  return query.get("error_description") || hash.get("error_description") || query.get("error") || hash.get("error");
-}
-function hasAuthReturnParams() {
-  const params = `${window.location.search}${window.location.hash}`;
-  return /(?:access_token|refresh_token|error_description|error=|code=)/.test(params);
-}
-function cleanAuthReturnUrl() {
-  if (hasAuthReturnParams()) window.history.replaceState(null, "", authRedirectUrl());
-}
 function updateSyncStatus(message) {
   const online = Boolean(cloud && cloudUser && navigator.onLine);
   syncStatusButton.classList.toggle("online", online);
@@ -869,107 +851,73 @@ function showSyncDialog() {
   if (!syncDialog.open) syncDialog.showModal();
 }
 syncStatusButton.addEventListener("click", showSyncDialog);
-document.querySelector("#sync-email-button").addEventListener("click", async () => {
-  if (!cloudConfigured()) {
-    updateSyncStatus("尚未配置 Supabase。请先在 config.js 填写 Project URL 与 publishable key，然后重新部署或刷新页面。");
-    return;
+function passwordCredentials() {
+  if (!syncEmail.validity.valid) {
+    syncEmail.focus();
+    syncEmail.reportValidity();
+    return null;
   }
-  if (!syncEmail.validity.valid) { syncEmail.focus(); syncEmail.reportValidity(); return; }
-  if (!cloud) {
-    updateSyncStatus("云端服务仍在连接，请稍候再试。");
-    return;
+  if (syncPassword.value.length < 6) {
+    updateSyncStatus("密码至少需要 6 位。");
+    syncPassword.focus();
+    return null;
   }
-  const button = document.querySelector("#sync-email-button");
-  button.disabled = true;
-  button.textContent = "正在发送…";
-  const email = syncEmail.value.trim();
-  localStorage.setItem("life-auth-email", email);
-  const { error } = await cloud.auth.signInWithOtp({ email, options: { emailRedirectTo: authRedirectUrl() } });
-  button.disabled = false;
-  button.textContent = "发送登录邮件";
-  updateSyncStatus(error ? `发送失败：${error.message}` : "登录邮件已发送。若邮件没有验证码，请长按复制登录链接并粘贴到下方。");
-});
-document.querySelector("#sync-otp-button").addEventListener("click", async () => {
-  if (!cloudConfigured() || !cloud) {
-    updateSyncStatus("云端服务尚未就绪，请检查 Supabase 配置或稍候再试。");
-    return;
-  }
-  if (!syncEmail.validity.valid) { syncEmail.focus(); syncEmail.reportValidity(); return; }
-  const token = syncOtp.value.trim();
-  if (!/^\d{6}$/.test(token)) {
-    updateSyncStatus("请输入邮件中的 6 位数字验证码。");
-    syncOtp.focus();
-    return;
-  }
-  const button = document.querySelector("#sync-otp-button");
-  button.disabled = true;
-  button.textContent = "正在验证…";
-  const email = syncEmail.value.trim();
-  const { data, error } = await cloud.auth.verifyOtp({ email, token, type: "email" });
-  button.disabled = false;
-  button.textContent = "验证码登录";
-  if (error) {
-    updateSyncStatus(`登录失败：${error.message}`);
-    return;
-  }
-  cloudUser = data.session?.user || data.user || null;
-  syncOtp.value = "";
-  updateSyncStatus("登录成功，正在合并本机与云端数据。");
-  if (cloudUser && navigator.onLine) scheduleSync();
-});
-function nestedSupabaseLink(url, expectedOrigin) {
-  if (url.origin === expectedOrigin) return url;
-  for (const value of url.searchParams.values()) {
-    try {
-      const nested = new URL(value);
-      if (nested.origin === expectedOrigin) return nested;
-    } catch (_) {}
-  }
-  return null;
+  return { email: syncEmail.value.trim(), password: syncPassword.value };
 }
-document.querySelector("#sync-magic-link-button").addEventListener("click", async () => {
+function passwordLoginError(error) {
+  const message = String(error?.message || "");
+  if (/invalid login credentials/i.test(message)) return "账号或密码错误。";
+  if (/email not confirmed/i.test(message)) return "该账号尚未在 Supabase 后台确认为已验证用户。";
+  return `登录失败：${message || "请检查账号、密码和网络"}`;
+}
+document.querySelector("#toggle-password-button").addEventListener("click", () => {
+  const showing = syncPassword.type === "text";
+  syncPassword.type = showing ? "password" : "text";
+  const button = document.querySelector("#toggle-password-button");
+  button.textContent = showing ? "显示" : "隐藏";
+  button.setAttribute("aria-label", showing ? "显示密码" : "隐藏密码");
+});
+document.querySelector("#sync-password-button").addEventListener("click", async () => {
   if (!cloudConfigured() || !cloud) {
     updateSyncStatus("云端服务尚未就绪，请检查 Supabase 配置或稍候再试。");
     return;
   }
-  const value = syncMagicLink.value.trim();
-  let link;
-  try {
-    link = new URL(value);
-  } catch (_) {
-    updateSyncStatus("请粘贴邮件中完整的登录链接。");
-    syncMagicLink.focus();
-    return;
-  }
-  const button = document.querySelector("#sync-magic-link-button");
+  const credentials = passwordCredentials();
+  if (!credentials) return;
+  const button = document.querySelector("#sync-password-button");
   button.disabled = true;
-  button.textContent = "正在验证…";
+  button.textContent = "正在登录…";
   try {
-    const expectedOrigin = new URL(SUPABASE_URL).origin;
-    const authLink = nestedSupabaseLink(link, expectedOrigin);
-    if (!authLink) throw new Error("这不是当前 Supabase 项目的登录链接");
-    const tokenHash = authLink.searchParams.get("token_hash") || authLink.searchParams.get("token");
-    if (!tokenHash) throw new Error("登录链接中没有找到验证信息");
-    const allowedTypes = new Set(["email", "magiclink", "signup"]);
-    const linkType = authLink.searchParams.get("type");
-    const type = allowedTypes.has(linkType) ? linkType : "email";
-    const { data, error } = await cloud.auth.verifyOtp({ token_hash: tokenHash, type });
+    const { data, error } = await cloud.auth.signInWithPassword(credentials);
     if (error) throw error;
     cloudUser = data.session?.user || data.user || null;
-    syncMagicLink.value = "";
+    localStorage.setItem("life-auth-email", credentials.email);
+    syncPassword.value = "";
     updateSyncStatus("登录成功，正在合并本机与云端数据。");
     if (cloudUser && navigator.onLine) scheduleSync();
   } catch (error) {
-    updateSyncStatus(`登录失败：${error.message || "请重新发送登录邮件后再试"}`);
+    updateSyncStatus(passwordLoginError(error));
   } finally {
     button.disabled = false;
-    button.textContent = "使用此链接登录";
+    button.textContent = "账号密码登录";
   }
+});
+syncPassword.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  document.querySelector("#sync-password-button").click();
+});
+syncDialog.addEventListener("close", () => {
+  syncPassword.value = "";
+  syncPassword.type = "password";
+  const button = document.querySelector("#toggle-password-button");
+  button.textContent = "显示";
+  button.setAttribute("aria-label", "显示密码");
 });
 document.querySelector("#sync-now-button").addEventListener("click", () => synchronize(true));
 document.querySelector("#sign-out-button").addEventListener("click", async () => {
   if (!cloud) return;
-  await cloud.auth.signOut();
+  await cloud.auth.signOut({ scope: "local" });
   cloudUser = null;
   updateSyncStatus("已退出云端账号。本机数据仍完整保留。");
 });
@@ -991,9 +939,8 @@ async function initializeCloud() {
   if (!cloudConfigured()) { updateSyncStatus(); return; }
   try {
     const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
-    cloud = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    cloud = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
     syncEmail.value = localStorage.getItem("life-auth-email") || "";
-    const redirectError = authReturnError();
     const { data, error } = await cloud.auth.getSession();
     cloudUser = data.session?.user || null;
     cloud.auth.onAuthStateChange((event, session) => {
@@ -1001,8 +948,7 @@ async function initializeCloud() {
       updateSyncStatus(event === "SIGNED_IN" ? "登录成功，正在同步数据。" : undefined);
       if (cloudUser && navigator.onLine) scheduleSync();
     });
-    if (cloudUser) cleanAuthReturnUrl();
-    updateSyncStatus(redirectError ? `登录链接未完成验证：${redirectError}` : error ? `登录状态读取失败：${error.message}` : undefined);
+    updateSyncStatus(error ? `登录状态读取失败：${error.message}` : undefined);
     if (cloudUser && navigator.onLine) scheduleSync();
   } catch (error) {
     updateSyncStatus("无法连接云端服务，已继续使用本地保存。");
