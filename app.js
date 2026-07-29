@@ -52,6 +52,9 @@ const syncStatusButton = document.querySelector("#sync-status");
 const syncMessage = document.querySelector("#sync-dialog-message");
 const deleteConfirmDialog = document.querySelector("#delete-confirm-dialog");
 const deleteConfirmMessage = document.querySelector("#delete-confirm-message");
+const importConfirmDialog = document.querySelector("#import-confirm-dialog");
+const importConfirmMessage = document.querySelector("#import-confirm-message");
+const backupFileInput = document.querySelector("#backup-file-input");
 const searchDialog = document.querySelector("#search-dialog");
 const searchInput = document.querySelector("#global-search-input");
 const searchResults = document.querySelector("#global-search-results");
@@ -66,6 +69,7 @@ let checklistEditing = false;
 let quoteSearch = "";
 let quoteTagFilter = "";
 let pendingDeleteId = null;
+let pendingImportItems = null;
 
 const DEFAULT_DAILY_CHECKLIST = [
   "6:30起床", "23:00睡觉", "每日一物", "每日一处", "晨间洒扫", "美丽大业", "管理手机", "午睡小于30分",
@@ -524,6 +528,108 @@ document.querySelector("#confirm-delete-button").addEventListener("click", () =>
   scheduleSync();
 });
 deleteConfirmDialog.addEventListener("close", () => { pendingDeleteId = null; });
+
+const BACKUP_FORMAT = "life-local-backup";
+const BACKUP_KINDS = new Set(["plan", "checklist", "habit", "work", "life", "memo", "quote"]);
+function exportLocalBackup() {
+  const backup = {
+    format: BACKUP_FORMAT,
+    version: 1,
+    app: "Life",
+    exportedAt: now(),
+    data: {
+      version: 1,
+      dashboardVersion: state.dashboardVersion || 1,
+      items: state.items
+    }
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const clock = new Date().toTimeString().slice(0, 5).replace(":", "");
+  link.href = url;
+  link.download = `life-backup-${localDate()}-${clock}.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  updateSyncStatus(`本地备份已导出，共 ${state.items.filter((item) => !item.deleted).length} 条可见内容。`);
+}
+function validBackupItem(item) {
+  return Boolean(
+    item &&
+    typeof item === "object" &&
+    !Array.isArray(item) &&
+    typeof item.id === "string" &&
+    item.id.length > 0 &&
+    item.id.length <= 200 &&
+    BACKUP_KINDS.has(item.kind) &&
+    typeof item.updatedAt === "string" &&
+    Number.isFinite(new Date(item.updatedAt).getTime())
+  );
+}
+function parseLocalBackup(text) {
+  const parsed = JSON.parse(text);
+  const source = parsed?.format === BACKUP_FORMAT ? parsed.data : parsed;
+  if (source?.version !== 1 || !Array.isArray(source.items)) throw new Error("这不是有效的 Life 本地备份文件");
+  if (source.items.length > 10000) throw new Error("备份记录数量过多，已停止导入");
+  if (!source.items.every(validBackupItem)) throw new Error("备份文件包含无效或不完整的记录");
+  return source.items.map((item) => JSON.parse(JSON.stringify(item)));
+}
+function mergeBackupItems(importedItems) {
+  const merged = new Map(state.items.map((item) => [item.id, item]));
+  importedItems.forEach((imported) => {
+    const current = merged.get(imported.id);
+    merged.set(imported.id, current ? mergeItem(current, imported) : imported);
+  });
+  return [...merged.values()];
+}
+document.querySelector("#export-backup-button").addEventListener("click", exportLocalBackup);
+document.querySelector("#import-backup-button").addEventListener("click", () => backupFileInput.click());
+backupFileInput.addEventListener("change", async () => {
+  const file = backupFileInput.files?.[0];
+  backupFileInput.value = "";
+  if (!file) return;
+  if (file.size > 10 * 1024 * 1024) {
+    updateSyncStatus("备份文件超过 10MB，已停止导入。");
+    return;
+  }
+  try {
+    pendingImportItems = parseLocalBackup(await file.text());
+    const merged = mergeBackupItems(pendingImportItems);
+    const importedVisible = pendingImportItems.filter((item) => !item.deleted).length;
+    const mergedVisible = merged.filter((item) => !item.deleted).length;
+    importConfirmMessage.textContent = `备份中有 ${importedVisible} 条可见内容，安全合并后预计共有 ${mergedVisible} 条。\n同一条记录会保留更新时间较新的版本。`;
+    if (syncDialog.open) syncDialog.close();
+    if (!importConfirmDialog.open) importConfirmDialog.showModal();
+  } catch (error) {
+    pendingImportItems = null;
+    updateSyncStatus(`无法导入：${error.message || "文件格式不正确"}`);
+  }
+});
+document.querySelector("#cancel-import-button").addEventListener("click", () => {
+  pendingImportItems = null;
+  importConfirmDialog.close();
+  showSyncDialog();
+});
+document.querySelector("#confirm-import-button").addEventListener("click", () => {
+  const items = pendingImportItems;
+  pendingImportItems = null;
+  importConfirmDialog.close();
+  if (!items) return;
+  state.items = mergeBackupItems(items);
+  items.forEach((item) => queue(item.id));
+  persist();
+  render();
+  updateSyncStatus(`导入完成，当前共有 ${state.items.filter((item) => !item.deleted).length} 条可见内容。`);
+  showSyncDialog();
+  if (cloudUser && navigator.onLine) scheduleSync();
+});
+importConfirmDialog.addEventListener("close", () => {
+  if (!importConfirmDialog.open && pendingImportItems && document.activeElement !== document.querySelector("#confirm-import-button")) {
+    pendingImportItems = null;
+  }
+});
 
 function render() {
   renderNav();

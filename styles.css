@@ -276,6 +276,12 @@ button { cursor: pointer; }
 .magic-link-login .full-button { margin-top: 9px; }
 .magic-link-login > p { margin: 7px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
 .dialog-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 13px; }
+.backup-tools { display: grid; gap: 11px; margin-top: 17px; padding-top: 15px; border-top: 1px solid var(--line); }
+.backup-tools > div:first-child { display: grid; gap: 3px; }
+.backup-tools strong { color: var(--text); font-size: 12px; font-weight: 650; }
+.backup-tools span { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.backup-tool-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.backup-tool-actions .secondary-button { padding: 0 8px; }
 .help-text { margin: 17px 0 0; padding-top: 13px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.5; }
 .delete-confirm-dialog { width: min(360px, calc(100vw - 32px)); }
 .delete-confirm-card { padding: 27px 24px 22px; text-align: center; }
@@ -286,6 +292,13 @@ button { cursor: pointer; }
 .delete-confirm-card .dialog-note { margin: 9px 0 20px; white-space: pre-line; }
 .delete-confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .delete-confirm-button, .delete-confirm-button:hover { background: #c85a5a; }
+.import-confirm-dialog { width: min(380px, calc(100vw - 32px)); }
+.import-confirm-card { padding: 27px 24px 22px; text-align: center; }
+.import-confirm-card h2 { margin: 0; color: var(--text); font-size: 18px; }
+.import-confirm-card .dialog-note { margin: 9px 0 20px; white-space: pre-line; }
+.import-confirm-icon { position: relative; width: 42px; height: 42px; margin: 0 auto 13px; border-radius: 50%; background: #edf6f0; }
+.import-confirm-icon::before { position: absolute; top: 10px; left: 20px; width: 2px; height: 17px; border-radius: 2px; background: var(--primary); content: ""; }
+.import-confirm-icon::after { position: absolute; top: 9px; left: 15px; width: 10px; height: 10px; border: solid var(--primary); border-width: 2px 0 0 2px; content: ""; transform: rotate(45deg); }
 code { padding: 1px 4px; border-radius: 3px; background: #f4f4f4; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .search-dialog { width: min(680px, calc(100vw - 30px)); max-height: min(720px, calc(100dvh - 40px)); margin: auto; padding: 0; overflow: hidden; border: 0; border-radius: 13px; background: #fff; box-shadow: 0 22px 70px rgba(28, 48, 34, .2); }
 .search-dialog::backdrop { background: rgba(26, 38, 29, .25); backdrop-filter: blur(2px); }
