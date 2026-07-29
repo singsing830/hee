@@ -36,12 +36,22 @@ npx serve .
 3. 到 **Authentication → Sign In / Providers → Email**，确认 Email 登录已启用。本应用使用邮箱 Magic Link，不需要你在前端保存密码。
 4. 到 **Authentication → URL Configuration**：
    - **Site URL** 填 GitHub Pages 完整首页地址，例如 `https://octocat.github.io/life-dashboard/`
-   - **Redirect URLs** 再加入同一个完整地址
+   - **Redirect URLs** 再加入同一个完整地址；末尾的 `/` 不要遗漏
+   - 也可额外加入 `https://octocat.github.io/life-dashboard/**`，兼容以后增加的页面路径
    - 如需本地测试，可额外加入 `http://127.0.0.1:4173/**`
-5. 打开项目顶部的 **Connect**，或进入 **Project Settings → API Keys**，复制：
+5. 如果 **Authentication → Email Templates → Magic Link** 无法编辑，可以直接跳过。这通常是因为 2026 年 6 月 3 日之后创建的免费项目正在使用 Supabase 默认邮件服务；默认模板仍可正常发送登录链接。
+6. 如果你使用 Pro 套餐或已经配置自定义 SMTP，可以选择把模板改成验证码模式：
+
+   ```html
+   <h2>登录 Life</h2>
+   <p>你的 6 位验证码是：<strong>{{ .Token }}</strong></p>
+   <p>请回到 Life，在云端同步设置中输入此验证码。</p>
+   ```
+
+7. 打开项目顶部的 **Connect**，或进入 **Project Settings → API Keys**，复制：
    - Project URL，例如 `https://abcdefgh.supabase.co`
    - Publishable key，格式通常为 `sb_publishable_...`
-6. 编辑 [config.js](./config.js)：
+8. 编辑 [config.js](./config.js)：
 
    ```js
    window.LIFE_CONFIG = {
@@ -51,8 +61,11 @@ npx serve .
    };
    ```
 
-7. 将修改后的 `config.js` 推送 GitHub，等待 Pages 再次发布。打开 Life，点击左下角「离线本地」，输入邮箱并发送登录链接。
-8. 在同一设备上打开邮件中的链接。返回 Life 后，左下角显示「云端已连接」即配置成功。iPhone、电脑和平板都使用同一邮箱登录即可同步。
+9. 将修改后的 `config.js` 推送 GitHub，等待 Pages 再次发布。打开 Life，点击左下角「离线本地」，输入邮箱并发送登录邮件。
+10. 使用 Supabase 默认模板时，长按邮件里的登录按钮，选择“复制链接”；不要直接打开链接。回到同一个 Life 页面，把链接粘贴到“粘贴邮件登录链接”，点击“使用此链接登录”。
+11. 如果邮件中有验证码，也可直接填写验证码。左下角显示「云端已连接」即配置成功。iPhone、电脑和平板都使用同一邮箱分别登录一次即可同步。
+
+> Safari 与“添加到主屏幕”的 Life 可能使用不同的登录存储空间。请在实际需要使用的那个页面或主屏幕 App 内粘贴登录链接或输入验证码。
 
 Publishable key 可以放在公开的静态网页中；真正的数据隔离来自 SQL 中的 Row Level Security。**绝不要**把 Secret key、`service_role` key、数据库密码放进 `config.js` 或 GitHub 仓库。
 

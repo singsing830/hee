@@ -44,10 +44,14 @@ const sidebar = document.querySelector("#sidebar");
 const overlay = document.querySelector("#overlay");
 const syncDialog = document.querySelector("#sync-dialog");
 const syncEmail = document.querySelector("#sync-email");
+const syncOtp = document.querySelector("#sync-otp");
+const syncMagicLink = document.querySelector("#sync-magic-link");
 const syncTitle = document.querySelector("#sync-title");
 const syncDetail = document.querySelector("#sync-detail");
 const syncStatusButton = document.querySelector("#sync-status");
 const syncMessage = document.querySelector("#sync-dialog-message");
+const deleteConfirmDialog = document.querySelector("#delete-confirm-dialog");
+const deleteConfirmMessage = document.querySelector("#delete-confirm-message");
 const searchDialog = document.querySelector("#search-dialog");
 const searchInput = document.querySelector("#global-search-input");
 const searchResults = document.querySelector("#global-search-results");
@@ -61,6 +65,7 @@ let focusTarget = null;
 let checklistEditing = false;
 let quoteSearch = "";
 let quoteTagFilter = "";
+let pendingDeleteId = null;
 
 const DEFAULT_DAILY_CHECKLIST = [
   "6:30起床", "23:00睡觉", "每日一物", "每日一处", "晨间洒扫", "美丽大业", "管理手机", "午睡小于30分",
@@ -487,6 +492,39 @@ async function copyQuote(itemId, button) {
   setTimeout(() => { button.textContent = previous; }, 1400);
 }
 
+function deleteConfirmationText(item) {
+  const labels = {
+    plan: "计划",
+    checklist: "打卡条目",
+    habit: "打卡项目",
+    work: "工作复盘",
+    life: "生活复盘",
+    memo: "备忘录",
+    quote: "佳句摘录"
+  };
+  const rawTitle = item.text || item.name || item.title || item.quote || item.date || "";
+  const title = String(rawTitle).replace(/\s+/g, " ").trim();
+  const excerpt = title ? `“${title.slice(0, 24)}${title.length > 24 ? "…" : ""}”` : "";
+  return `确定删除${labels[item.kind] || "这条内容"}${excerpt}吗？\n删除后会同步到其他已登录设备。`;
+}
+function showDeleteConfirmation(itemId) {
+  const item = itemById(itemId);
+  if (!item) return;
+  pendingDeleteId = itemId;
+  deleteConfirmMessage.textContent = deleteConfirmationText(item);
+  if (!deleteConfirmDialog.open) deleteConfirmDialog.showModal();
+}
+document.querySelector("#cancel-delete-button").addEventListener("click", () => deleteConfirmDialog.close());
+document.querySelector("#confirm-delete-button").addEventListener("click", () => {
+  const itemId = pendingDeleteId;
+  pendingDeleteId = null;
+  deleteConfirmDialog.close();
+  if (!itemById(itemId)) return;
+  removeItem(itemId);
+  scheduleSync();
+});
+deleteConfirmDialog.addEventListener("close", () => { pendingDeleteId = null; });
+
 function render() {
   renderNav();
   const body = { dashboard: renderDashboard, plans: renderPlans, habits: renderHabits, work: () => renderReviews("work"), life: () => renderReviews("life"), memos: renderMemos, quotes: renderQuotes }[state.active]();
@@ -635,7 +673,9 @@ app.addEventListener("click", (event) => {
   if (button.dataset.action === "copy-quote") { copyQuote(button.dataset.id, button); return; }
   if (button.dataset.action === "open-module") { setActive(button.dataset.module); return; }
   if (button.dataset.action === "create") createFromModule(button.dataset.kind);
-  if (button.dataset.action === "delete") { removeItem(button.dataset.id); scheduleSync(); }
+  if (button.dataset.action === "delete") {
+    showDeleteConfirmation(button.dataset.id);
+  }
 });
 app.addEventListener("dragstart", (event) => {
   const card = event.target.closest("[data-plan-id]");
@@ -694,6 +734,23 @@ window.addEventListener("resize", () => {
 });
 
 function cloudConfigured() { return Boolean(SUPABASE_URL && SUPABASE_KEY); }
+function authRedirectUrl() {
+  // Always return to the deployed app root. Cache-busting query strings are
+  // intentionally excluded so the URL can exactly match Supabase's allow list.
+  return new URL("./", window.location.href).href;
+}
+function authReturnError() {
+  const query = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  return query.get("error_description") || hash.get("error_description") || query.get("error") || hash.get("error");
+}
+function hasAuthReturnParams() {
+  const params = `${window.location.search}${window.location.hash}`;
+  return /(?:access_token|refresh_token|error_description|error=|code=)/.test(params);
+}
+function cleanAuthReturnUrl() {
+  if (hasAuthReturnParams()) window.history.replaceState(null, "", authRedirectUrl());
+}
 function updateSyncStatus(message) {
   const online = Boolean(cloud && cloudUser && navigator.onLine);
   syncStatusButton.classList.toggle("online", online);
@@ -712,13 +769,96 @@ document.querySelector("#sync-email-button").addEventListener("click", async () 
     return;
   }
   if (!syncEmail.validity.valid) { syncEmail.focus(); syncEmail.reportValidity(); return; }
+  if (!cloud) {
+    updateSyncStatus("云端服务仍在连接，请稍候再试。");
+    return;
+  }
   const button = document.querySelector("#sync-email-button");
   button.disabled = true;
   button.textContent = "正在发送…";
-  const { error } = await cloud.auth.signInWithOtp({ email: syncEmail.value.trim(), options: { emailRedirectTo: window.location.href } });
+  const email = syncEmail.value.trim();
+  localStorage.setItem("life-auth-email", email);
+  const { error } = await cloud.auth.signInWithOtp({ email, options: { emailRedirectTo: authRedirectUrl() } });
   button.disabled = false;
-  button.textContent = "发送登录链接";
-  updateSyncStatus(error ? `发送失败：${error.message}` : "登录链接已发送到邮箱。请在同一设备打开链接，返回后会自动开始同步。");
+  button.textContent = "发送登录邮件";
+  updateSyncStatus(error ? `发送失败：${error.message}` : "登录邮件已发送。若邮件没有验证码，请长按复制登录链接并粘贴到下方。");
+});
+document.querySelector("#sync-otp-button").addEventListener("click", async () => {
+  if (!cloudConfigured() || !cloud) {
+    updateSyncStatus("云端服务尚未就绪，请检查 Supabase 配置或稍候再试。");
+    return;
+  }
+  if (!syncEmail.validity.valid) { syncEmail.focus(); syncEmail.reportValidity(); return; }
+  const token = syncOtp.value.trim();
+  if (!/^\d{6}$/.test(token)) {
+    updateSyncStatus("请输入邮件中的 6 位数字验证码。");
+    syncOtp.focus();
+    return;
+  }
+  const button = document.querySelector("#sync-otp-button");
+  button.disabled = true;
+  button.textContent = "正在验证…";
+  const email = syncEmail.value.trim();
+  const { data, error } = await cloud.auth.verifyOtp({ email, token, type: "email" });
+  button.disabled = false;
+  button.textContent = "验证码登录";
+  if (error) {
+    updateSyncStatus(`登录失败：${error.message}`);
+    return;
+  }
+  cloudUser = data.session?.user || data.user || null;
+  syncOtp.value = "";
+  updateSyncStatus("登录成功，正在合并本机与云端数据。");
+  if (cloudUser && navigator.onLine) scheduleSync();
+});
+function nestedSupabaseLink(url, expectedOrigin) {
+  if (url.origin === expectedOrigin) return url;
+  for (const value of url.searchParams.values()) {
+    try {
+      const nested = new URL(value);
+      if (nested.origin === expectedOrigin) return nested;
+    } catch (_) {}
+  }
+  return null;
+}
+document.querySelector("#sync-magic-link-button").addEventListener("click", async () => {
+  if (!cloudConfigured() || !cloud) {
+    updateSyncStatus("云端服务尚未就绪，请检查 Supabase 配置或稍候再试。");
+    return;
+  }
+  const value = syncMagicLink.value.trim();
+  let link;
+  try {
+    link = new URL(value);
+  } catch (_) {
+    updateSyncStatus("请粘贴邮件中完整的登录链接。");
+    syncMagicLink.focus();
+    return;
+  }
+  const button = document.querySelector("#sync-magic-link-button");
+  button.disabled = true;
+  button.textContent = "正在验证…";
+  try {
+    const expectedOrigin = new URL(SUPABASE_URL).origin;
+    const authLink = nestedSupabaseLink(link, expectedOrigin);
+    if (!authLink) throw new Error("这不是当前 Supabase 项目的登录链接");
+    const tokenHash = authLink.searchParams.get("token_hash") || authLink.searchParams.get("token");
+    if (!tokenHash) throw new Error("登录链接中没有找到验证信息");
+    const allowedTypes = new Set(["email", "magiclink", "signup"]);
+    const linkType = authLink.searchParams.get("type");
+    const type = allowedTypes.has(linkType) ? linkType : "email";
+    const { data, error } = await cloud.auth.verifyOtp({ token_hash: tokenHash, type });
+    if (error) throw error;
+    cloudUser = data.session?.user || data.user || null;
+    syncMagicLink.value = "";
+    updateSyncStatus("登录成功，正在合并本机与云端数据。");
+    if (cloudUser && navigator.onLine) scheduleSync();
+  } catch (error) {
+    updateSyncStatus(`登录失败：${error.message || "请重新发送登录邮件后再试"}`);
+  } finally {
+    button.disabled = false;
+    button.textContent = "使用此链接登录";
+  }
 });
 document.querySelector("#sync-now-button").addEventListener("click", () => synchronize(true));
 document.querySelector("#sign-out-button").addEventListener("click", async () => {
@@ -746,14 +886,17 @@ async function initializeCloud() {
   try {
     const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
     cloud = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
-    const { data } = await cloud.auth.getSession();
+    syncEmail.value = localStorage.getItem("life-auth-email") || "";
+    const redirectError = authReturnError();
+    const { data, error } = await cloud.auth.getSession();
     cloudUser = data.session?.user || null;
-    cloud.auth.onAuthStateChange((_event, session) => {
+    cloud.auth.onAuthStateChange((event, session) => {
       cloudUser = session?.user || null;
-      updateSyncStatus();
+      updateSyncStatus(event === "SIGNED_IN" ? "登录成功，正在同步数据。" : undefined);
       if (cloudUser && navigator.onLine) scheduleSync();
     });
-    updateSyncStatus();
+    if (cloudUser) cleanAuthReturnUrl();
+    updateSyncStatus(redirectError ? `登录链接未完成验证：${redirectError}` : error ? `登录状态读取失败：${error.message}` : undefined);
     if (cloudUser && navigator.onLine) scheduleSync();
   } catch (error) {
     updateSyncStatus("无法连接云端服务，已继续使用本地保存。");

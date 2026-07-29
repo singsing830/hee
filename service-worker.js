@@ -1,9 +1,9 @@
-const CACHE_NAME = "life-v20";
+const CACHE_NAME = "life-v25";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=20",
-  "./app.js?v=20",
+  "./styles.css?v=25",
+  "./app.js?v=25",
   "./config.js",
   "./manifest.webmanifest",
   "./icons/life-icon.svg",

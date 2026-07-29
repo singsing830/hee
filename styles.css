@@ -256,7 +256,7 @@ button { cursor: pointer; }
 .empty-title { margin: 0; color: var(--text); font-size: 15px; font-weight: 600; }
 .empty-text { margin: 6px 0 0; font-size: 12px; }
 
-.sync-dialog { width: min(420px, calc(100vw - 32px)); margin: auto; padding: 0; border: 0; border-radius: 10px; box-shadow: 0 16px 48px rgba(0, 0, 0, .16); }
+.sync-dialog { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; overflow-y: auto; border: 0; border-radius: 10px; box-shadow: 0 16px 48px rgba(0, 0, 0, .16); }
 .sync-dialog::backdrop { background: rgba(38, 38, 38, .22); }
 .dialog-card { padding: 24px; background: #fff; }
 .dialog-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
@@ -266,8 +266,26 @@ button { cursor: pointer; }
 .field-label { display: block; margin: 0 0 7px; color: var(--muted); font-size: 12px; }
 .text-input { min-height: 39px; padding: 0 10px; }
 .full-button { width: 100%; margin-top: 12px; }
+.otp-login { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.otp-login-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; }
+.otp-login-row .text-input { width: 100%; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+.otp-login-row .secondary-button { min-height: 39px; white-space: nowrap; }
+.otp-login > p { margin: 7px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.magic-link-login { margin-top: 16px; }
+.magic-link-login .text-input { width: 100%; font-size: 12px; }
+.magic-link-login .full-button { margin-top: 9px; }
+.magic-link-login > p { margin: 7px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
 .dialog-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 13px; }
 .help-text { margin: 17px 0 0; padding-top: 13px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.5; }
+.delete-confirm-dialog { width: min(360px, calc(100vw - 32px)); }
+.delete-confirm-card { padding: 27px 24px 22px; text-align: center; }
+.delete-confirm-icon { position: relative; width: 42px; height: 42px; margin: 0 auto 13px; border-radius: 50%; background: #fff1f1; }
+.delete-confirm-icon::before, .delete-confirm-icon::after { position: absolute; top: 20px; left: 12px; width: 18px; height: 2px; border-radius: 2px; background: #c85a5a; content: ""; transform: rotate(45deg); }
+.delete-confirm-icon::after { transform: rotate(-45deg); }
+.delete-confirm-card h2 { margin: 0; color: var(--text); font-size: 18px; }
+.delete-confirm-card .dialog-note { margin: 9px 0 20px; white-space: pre-line; }
+.delete-confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.delete-confirm-button, .delete-confirm-button:hover { background: #c85a5a; }
 code { padding: 1px 4px; border-radius: 3px; background: #f4f4f4; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .search-dialog { width: min(680px, calc(100vw - 30px)); max-height: min(720px, calc(100dvh - 40px)); margin: auto; padding: 0; overflow: hidden; border: 0; border-radius: 13px; background: #fff; box-shadow: 0 22px 70px rgba(28, 48, 34, .2); }
 .search-dialog::backdrop { background: rgba(26, 38, 29, .25); backdrop-filter: blur(2px); }

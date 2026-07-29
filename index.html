@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
     <link rel="icon" href="./icons/life-icon.svg" type="image/svg+xml" />
     <title>Life</title>
-    <link rel="stylesheet" href="./styles.css?v=20" />
+    <link rel="stylesheet" href="./styles.css?v=25" />
   </head>
   <body>
     <div class="app-shell">
@@ -65,13 +65,38 @@
         <p class="dialog-note" id="sync-dialog-message">配置云端后，使用同一邮箱登录即可在多台设备间同步。未联网时，内容仍会安全保存在本机。</p>
         <label class="field-label" for="sync-email">登录邮箱</label>
         <input id="sync-email" class="text-input" type="email" autocomplete="email" placeholder="name@example.com" />
-        <button class="primary-button full-button" id="sync-email-button" type="button">发送登录链接</button>
+        <button class="primary-button full-button" id="sync-email-button" type="button">发送登录邮件</button>
+        <div class="otp-login">
+          <label class="field-label" for="sync-otp">邮箱验证码（邮件中有验证码时使用）</label>
+          <div class="otp-login-row">
+            <input id="sync-otp" class="text-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="6 位验证码" />
+            <button class="secondary-button" id="sync-otp-button" type="button">验证码登录</button>
+          </div>
+        </div>
+        <div class="magic-link-login">
+          <label class="field-label" for="sync-magic-link">粘贴邮件登录链接（免费项目推荐）</label>
+          <input id="sync-magic-link" class="text-input" type="text" autocomplete="off" spellcheck="false" placeholder="长按邮件里的登录按钮并复制链接，然后粘贴到这里" />
+          <button class="secondary-button full-button" id="sync-magic-link-button" type="button">使用此链接登录</button>
+          <p>不要直接点击邮件链接；长按链接选择“复制”，回到当前 Life 页面粘贴即可。</p>
+        </div>
         <div class="dialog-actions">
           <button class="secondary-button" id="sync-now-button" type="button">立即同步</button>
           <button class="text-button danger-text" id="sign-out-button" type="button">退出云端账号</button>
         </div>
         <p class="help-text">首次使用前，请按 README 中的说明填写 <code>config.js</code>。</p>
       </form>
+    </dialog>
+
+    <dialog class="sync-dialog delete-confirm-dialog" id="delete-confirm-dialog" aria-labelledby="delete-confirm-title">
+      <div class="dialog-card delete-confirm-card">
+        <div class="delete-confirm-icon" aria-hidden="true"></div>
+        <h2 id="delete-confirm-title">确定删除？</h2>
+        <p class="dialog-note" id="delete-confirm-message">删除后会同步到其他已登录设备。</p>
+        <div class="delete-confirm-actions">
+          <button class="secondary-button" id="cancel-delete-button" type="button">取消</button>
+          <button class="primary-button delete-confirm-button" id="confirm-delete-button" type="button">确定删除</button>
+        </div>
+      </div>
     </dialog>
 
     <dialog class="search-dialog" id="search-dialog">
@@ -106,6 +131,6 @@
 
     <!-- 使用普通脚本而不是 ES Module，直接双击本地文件时也不会被 file:// 模块 CORS 策略拦截。 -->
     <script src="./config.js"></script>
-    <script defer src="./app.js?v=20"></script>
+    <script defer src="./app.js?v=25"></script>
   </body>
 </html>
