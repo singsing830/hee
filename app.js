@@ -195,18 +195,18 @@ function renderDashboard() {
   const calendar = dashboardDate();
   return `
     <div class="dashboard-topbar">
-      <p class="dashboard-kicker">LIFE</p>
-      <div class="dashboard-title-row">
+      <div class="dashboard-heading-copy">
+        <p class="dashboard-kicker">LIFE</p>
         <h1>我的工作台</h1>
-        <div class="dashboard-date-card" aria-label="${calendar.date} ${calendar.weekday} ${dashboardTime()}">
-          <strong data-dashboard-time>${dashboardTime()}</strong>
-          <div class="dashboard-date-meta">
-            <span>${calendar.date}</span>
-            <small>${calendar.weekday}</small>
-          </div>
+        <p>在一处安放计划，也安放生活。</p>
+      </div>
+      <div class="dashboard-date-card" aria-label="${calendar.date} ${calendar.weekday} ${dashboardTime()}">
+        <strong data-dashboard-time>${dashboardTime()}</strong>
+        <div class="dashboard-date-meta">
+          <span>${calendar.date}</span>
+          <small>${calendar.weekday}</small>
         </div>
       </div>
-      <p>在一处安放计划，也安放生活。</p>
     </div>
     <section class="dashboard-hero">
       <div class="dashboard-hero-copy">
@@ -333,8 +333,6 @@ const reviewFields = {
   ],
   life: [
     ["happyThings", "今日开心小事", "textarea", "记录一个让你开心的瞬间…"],
-    ["spending", "消费情况", "input", "例如：午餐 ¥35"],
-    ["routine", "作息记录", "input", "例如：23:00 入睡，07:00 起床"],
     ["reflection", "自我反思&目标", "textarea", "今天的感受与明天的小目标…"]
   ]
 };
@@ -385,7 +383,7 @@ function globalSearchEntries() {
     } else if (item.kind === "life") {
       moduleId = "life";
       title = `${item.date || "未填写日期"} · 生活复盘`;
-      details = compactSearchText([item.happyThings, item.spending, item.routine, item.reflection]);
+      details = compactSearchText([item.happyThings, item.reflection]);
     } else if (item.kind === "memo") {
       moduleId = "memos";
       title = item.title || "无标题备忘录";
@@ -516,7 +514,7 @@ function createFromModule(moduleId) {
     focusTarget = { id: created.id, bind: "completedWork" };
   }
   if (moduleId === "life") {
-    created = createItem("life", { date: localDate(), happyThings: "", spending: "", routine: "", reflection: "" });
+    created = createItem("life", { date: localDate(), happyThings: "", reflection: "" });
     focusTarget = { id: created.id, bind: "happyThings" };
   }
   if (moduleId === "memos") {
