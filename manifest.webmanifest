@@ -1,0 +1,19 @@
+{
+  "name": "WorkBuddy H",
+  "short_name": "WorkBuddy",
+  "description": "个人工作台：计划、打卡、复盘与备忘录。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
+  "icons": [
+    {
+      "src": "./icons/workbuddy-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

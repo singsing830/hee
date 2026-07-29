@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-label="WorkBuddy H">
+  <rect width="192" height="192" rx="42" fill="#FFFFFF"/>
+  <rect x="18" y="18" width="156" height="156" rx="32" fill="#648FFF"/>
+  <path d="M60 55h19v31h34V55h19v82h-19v-33H79v33H60V55Z" fill="#FFFFFF"/>
+</svg>

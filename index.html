@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FFFFFF" />
+    <meta name="description" content="WorkBuddy H，专注于每日计划、打卡与复盘的个人工作台。" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="WorkBuddy H" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/workbuddy-icon.svg" />
+    <link rel="icon" href="./icons/workbuddy-icon.svg" type="image/svg+xml" />
+    <title>WorkBuddy H</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar" aria-label="主导航">
+        <div class="brand">
+          <span class="brand-mark">H</span>
+          <span>WorkBuddy</span>
+        </div>
+        <nav class="nav-list" id="nav-list"></nav>
+        <button class="sync-status" id="sync-status" type="button" aria-label="打开云端同步设置">
+          <span class="sync-dot" aria-hidden="true"></span>
+          <span>
+            <strong id="sync-title">离线本地</strong>
+            <small id="sync-detail">仅本地保存</small>
+          </span>
+        </button>
+      </aside>
+      <div class="overlay" id="overlay" aria-hidden="true"></div>
+      <main class="main-content">
+        <header class="mobile-header">
+          <button class="icon-button menu-button" id="menu-button" type="button" aria-label="打开菜单"></button>
+          <span class="mobile-brand">WorkBuddy H</span>
+          <span class="header-spacer" aria-hidden="true"></span>
+        </header>
+        <section id="app" class="page" aria-live="polite">
+          <div class="loading-state">
+            <strong>WorkBuddy H 正在加载</strong>
+            <span>若长时间未显示内容，请刷新页面后重试。</span>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog class="sync-dialog" id="sync-dialog">
+      <form method="dialog" class="dialog-card" id="sync-form">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">数据同步</p>
+            <h2>连接 Supabase 云端</h2>
+          </div>
+          <button class="icon-button close-button" type="submit" value="close" aria-label="关闭"></button>
+        </div>
+        <p class="dialog-note" id="sync-dialog-message">配置云端后，使用同一邮箱登录即可在多台设备间同步。未联网时，内容仍会安全保存在本机。</p>
+        <label class="field-label" for="sync-email">登录邮箱</label>
+        <input id="sync-email" class="text-input" type="email" autocomplete="email" placeholder="name@example.com" />
+        <button class="primary-button full-button" id="sync-email-button" type="button">发送登录链接</button>
+        <div class="dialog-actions">
+          <button class="secondary-button" id="sync-now-button" type="button">立即同步</button>
+          <button class="text-button danger-text" id="sign-out-button" type="button">退出云端账号</button>
+        </div>
+        <p class="help-text">首次使用前，请按 README 中的说明填写 <code>config.js</code>。</p>
+      </form>
+    </dialog>
+
+    <template id="empty-state-template">
+      <div class="empty-state">
+        <div class="empty-icon"></div>
+        <p class="empty-title"></p>
+        <p class="empty-text"></p>
+      </div>
+    </template>
+    <noscript><p class="script-warning">WorkBuddy H 需要启用浏览器 JavaScript 后才能保存内容。</p></noscript>
+
+    <!-- 使用普通脚本而不是 ES Module，直接双击本地文件时也不会被 file:// 模块 CORS 策略拦截。 -->
+    <script src="./config.js"></script>
+    <script defer src="./app.js"></script>
+  </body>
+</html>
